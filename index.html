@@ -32,6 +32,8 @@
     let alertados = new Set();
     let watchId = null;
     let audioCtx = null;
+    let ultimoMovimiento = Date.now();
+    const TIEMPO_MAX_QUIETO_MS = 20 * 60 * 1000; // 20 minutos en milisegundos
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js');
@@ -85,6 +87,23 @@
       osc.start();
     }
 
+    function detenerPorInactividad() {
+      if (watchId) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+      if (audioCtx) {
+        audioCtx.close();
+        audioCtx = null;
+      }
+      const btn = document.getElementById('btnIniciar');
+      btn.innerText = "INICIAR VIAJE";
+      btn.classList.remove('activo');
+      document.getElementById('cajaAlerta').style.display = 'none';
+      document.getElementById('proximo').innerText = "Viaje detenido automáticamente por inactividad (ahorro de batería)";
+      hablar("Viaje finalizado automáticamente por inactividad.");
+    }
+
     function toggleViaje() {
       const btn = document.getElementById('btnIniciar');
       if (watchId) {
@@ -94,9 +113,11 @@
         btn.innerText = "INICIAR VIAJE";
         btn.classList.remove('activo');
         document.getElementById('cajaAlerta').style.display = 'none';
+        document.getElementById('proximo').innerText = "Viaje detenido";
         return;
       }
 
+      ultimoMovimiento = Date.now();
       activarAudioSegundoPlano();
       hablar("Copiloto activado. Ya podés abrir Google Maps.");
       btn.innerText = "DETENER VIAJE";
@@ -107,6 +128,14 @@
         const lon = pos.coords.longitude;
         const velKmh = pos.coords.speed ? Math.round(pos.coords.speed * 3.6) : 0;
         document.getElementById('vel').innerHTML = `${velKmh} <span style="font-size:1.5rem">km/h</span>`;
+
+        // Control de inactividad para ahorrar batería
+        if (velKmh >= 3) {
+          ultimoMovimiento = Date.now();
+        } else if (Date.now() - ultimoMovimiento > TIEMPO_MAX_QUIETO_MS) {
+          detenerPorInactividad();
+          return;
+        }
 
         let menorDist = Infinity;
         let radarCercano = null;
