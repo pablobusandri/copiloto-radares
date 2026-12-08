@@ -1,21 +1,16 @@
 import json
 import urllib.request
 import urllib.parse
-import time
 
-# Dividimos Argentina en 3 franjas para que el servidor responda rápido y sin cortes
-franjas = [
-    (-36.50, -66.00, -29.00, -56.50), # Centro (Santa Fe, Buenos Aires, Córdoba, Entre Ríos, La Pampa)
-    (-29.00, -69.50, -21.70, -53.50), # Norte (NOA y NEA)
-    (-55.20, -73.60, -36.50, -56.50)  # Sur y Patagonia
-]
+# Servidor espejo estable sin bloqueo a GitHub Actions
+url = "https://private.coffee"
 
-    query = f"""
-    [out:json][timeout:45];
-    node["highway"="speed_camera"]({sur},{oeste},{norte},{este});
-    out body;
-    """
-
+# Consulta radares fijos en toda Argentina
+query = """
+[out:json][timeout:30];
+node["highway"="speed_camera"](-55.20,-73.60,-21.70,-53.50);
+out body;
+"""
 
 # Base fija garantizada para Ruta 8
 radares = [
@@ -32,39 +27,34 @@ radares = [
 
 ids_vistos = set(r["id"] for r in radares)
 
-for sur, oeste, norte, este in franjas:
-    query = f"""
-    [out:json][timeout:45];
-    node["highway"="speed_camera"]({sur},{oeste},{norte},{este});
-    out body;
-    """
-    data = urllib.parse.urlencode({'data': query}).encode('utf-8')
-    req = urllib.request.Request(
-        url, 
-        data=data, 
-        headers={'User-Agent': 'CopilotoRadaresAR/1.0 (https://github.com)'}
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=50) as response:
-            result = json.loads(response.read().decode('utf-8'))
-            for el in result.get('elements', []):
-                if el['id'] not in ids_vistos:
-                    ids_vistos.add(el['id'])
-                    tags = el.get('tags', {})
-                    maxspeed = tags.get('maxspeed', '60')
-                    nombre = tags.get('name') or tags.get('ref') or "Control de velocidad"
-                    radares.append({
-                        "id": el['id'],
-                        "lat": el['lat'],
-                        "lon": el['lon'],
-                        "max": str(maxspeed),
-                        "nombre": nombre
-                    })
-        time.sleep(2) # Pausa breve entre franjas para no saturar el servidor
-    except Exception as e:
-        print(f"Error en franja ({sur}, {oeste}):", e)
+data = urllib.parse.urlencode({'data': query}).encode('utf-8')
+req = urllib.request.Request(
+    url, 
+    data=data, 
+    headers={'User-Agent': 'Mozilla/5.0 (compatible; CopilotoRadaresAR/1.0)'}
+)
+
+try:
+    with urllib.request.urlopen(req, timeout=35) as response:
+        result = json.loads(response.read().decode('utf-8'))
+        for el in result.get('elements', []):
+            if el['id'] not in ids_vistos:
+                ids_vistos.add(el['id'])
+                tags = el.get('tags', {})
+                maxspeed = tags.get('maxspeed', '60')
+                nombre = tags.get('name') or tags.get('ref') or "Control de velocidad"
+                radares.append({
+                    "id": el['id'],
+                    "lat": el['lat'],
+                    "lon": el['lon'],
+                    "max": str(maxspeed),
+                    "nombre": nombre
+                })
+    print("Descarga exitosa desde Overpass")
+except Exception as e:
+    print("Aviso de red:", e)
 
 with open("radares.json", "w", encoding="utf-8") as f:
     json.dump(radares, f, ensure_ascii=False, indent=2)
 
-print(f"Total final guardado: {len(radares)} radares")
+print(f"Total guardado en radares.json: {len(radares)} radares")
