@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Copiloto Radares AR</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #111; color: #fff; text-align: center; padding: 20px; margin: 0; }
+    h2 { color: #60a5fa; margin-bottom: 5px; }
+    .velocidad { font-size: 5.5rem; font-weight: bold; margin: 15px 0; color: #4ade80; }
+    .info { font-size: 1.1rem; color: #cbd5e1; margin-bottom: 20px; background: #1e293b; padding: 12px; border-radius: 10px; }
+    button { background: #2563eb; color: white; border: none; padding: 20px; font-size: 1.3rem; border-radius: 14px; width: 100%; font-weight: bold; cursor: pointer; }
+    button.activo { background: #dc2626; }
+    .alerta { background: #991b1b; border: 2px solid #f87171; padding: 18px; border-radius: 12px; margin-top: 20px; display: none; font-size: 1.3rem; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h2>Copiloto Radares AR</h2>
+  <div class="info" id="estadoBase">Sincronizando base de datos...</div>
+  <div class="velocidad" id="vel">0 <span style="font-size:1.5rem">km/h</span></div>
+  <div class="info" id="proximo">Tocá INICIAR VIAJE antes de salir</div>
+  
+  <button id="btnIniciar" onclick="toggleViaje()">INICIAR VIAJE</button>
+  <div class="alerta" id="cajaAlerta"></div>
+
+  <script>
+    let radares = [];
+    let alertados = new Set();
+    let watchId = null;
+    let audioCtx = null;
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js');
+    }
+
+    async function cargarRadares() {
+      try {
+        const res = await fetch('./radares.json?t=' + Date.now());
+        radares = await res.json();
+        localStorage.setItem('radares_backup', JSON.stringify(radares));
+        document.getElementById('estadoBase').innerText = `Base actualizada: ${radares.length} radares listos offline`;
+      } catch (e) {
+        const backup = localStorage.getItem('radares_backup');
+        if (backup) {
+          radares = JSON.parse(backup);
+          document.getElementById('estadoBase').innerText = `Modo Sin Señal: ${radares.length} radares en memoria`;
+        }
+      }
+    }
+    cargarRadares();
+
+    function distanciaMetros(lat1, lon1, lat2, lon2) {
+      const R = 6371e3;
+      const p1 = lat1 * Math.PI / 180;
+      const p2 = lat2 * Math.PI / 180;
+      const dp = (lat2 - lat1) * Math.PI / 180;
+      const dl = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dp/2)**2 + Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    }
+
+    function hablar(texto) {
+      window.speechSynthesis.cancel();
+      const msg = new SpeechSynthesisUtterance(texto);
+      msg.lang = 'es-AR';
+      msg.rate = 1.05;
+      window.speechSynthesis.speak(msg);
+    }
+
+    function activarAudioSegundoPlano() {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0.001;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+    }
+
+    function toggleViaje() {
+      const btn = document.getElementById('btnIniciar');
+      if (watchId) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        if (audioCtx) audioCtx.close();
+        btn.innerText = "INICIAR VIAJE";
+        btn.classList.remove('activo');
+        document.getElementById('cajaAlerta').style.display = 'none';
+        return;
+      }
+
+      activarAudioSegundoPlano();
+      hablar("Copiloto activado. Ya podés abrir Google Maps.");
+      btn.innerText = "DETENER VIAJE";
+      btn.classList.add('activo');
+
+      watchId = navigator.geolocation.watchPosition((pos) => {
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        const velKmh = pos.coords.speed ? Math.round(pos.coords.speed * 3.6) : 0;
+        document.getElementById('vel').innerHTML = `${velKmh} <span style="font-size:1.5rem">km/h</span>`;
+
+        let menorDist = Infinity;
+        let radarCercano = null;
+
+        radares.forEach(r => {
+          const d = distanciaMetros(lat, lon, r.lat, r.lon);
+          if (d < menorDist) {
+            menorDist = d;
+            radarCercano = r;
+          }
+          if (d <= 800 && !alertados.has(r.id)) {
+            alertados.add(r.id);
+            const aviso = `Atención, radar en ${r.nombre}. Máxima ${r.max} kilómetros por hora.`;
+            hablar(aviso);
+            const caja = document.getElementById('cajaAlerta');
+            caja.style.display = 'block';
+            caja.innerText = aviso;
+          }
+          if (d > 1500 && alertados.has(r.id)) {
+            alertados.delete(r.id);
+          }
+        });
+
+        if (radarCercano) {
+          document.getElementById('proximo').innerText = 
+            `Próximo: ${radarCercano.nombre} a ${(menorDist/1000).toFixed(1)} km (Máx ${radarCercano.max})`;
+        }
+      }, (err) => {
+        document.getElementById('proximo').innerText = "Error GPS: " + err.message;
+      }, { enableHighAccuracy: true, maximumAge: 1000 });
+    }
+  </script>
+</body>
+</html>
