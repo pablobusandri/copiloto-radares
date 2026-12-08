@@ -18,9 +18,8 @@ radares = [
 ]
 
 query = '[out:csv(::id,::lat,::lon,"maxspeed","name";false;",")][timeout:30];node["highway"="speed_camera"](-55.2,-73.6,-21.7,-53.5);out;'
-
-# Enviamos la consulta por URL (método GET) para evitar el Error 405
-url = "https://overpass-api.de" + urllib.parse.quote(query)
+params = urllib.parse.urlencode({'data': query})
+url = f"https://overpass-api.de?{params}"
 
 req = urllib.request.Request(
     url,
