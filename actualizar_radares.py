@@ -10,7 +10,12 @@ franjas = [
     (-55.20, -73.60, -36.50, -56.50)  # Sur y Patagonia
 ]
 
-url = "https://overpass-api.de"
+    query = f"""
+    [out:json][timeout:45];
+    node["highway"="speed_camera"]({sur},{oeste},{norte},{este});
+    out body;
+    """
+
 
 # Base fija garantizada para Ruta 8
 radares = [
