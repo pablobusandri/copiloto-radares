@@ -1,6 +1,5 @@
 import json
 import urllib.request
-import urllib.parse
 
 # Base fija garantizada para Ruta 8
 radares = [
@@ -15,48 +14,46 @@ radares = [
     {"id": 1009, "lat": -34.5441, "lon": -58.4522, "max": "80", "nombre": "Avenida Lugones - Zona River"}
 ]
 
-ids_vistos = set(r["id"] for r in radares)
+# Fuentes directas sin bloqueo de IP (Portal Datos Abiertos Argentina / ANSV)
+fuentes = [
+    "https://transporte.gob.ar",
+    "https://githubusercontent.com"
+]
 
-# Busca todas las variantes de radares y controles de velocidad en Argentina
-query = """
-[out:json][timeout:45];
-(
-  node["highway"="speed_camera"](-55.2,-73.6,-21.7,-53.5);
-  node["man_made"="surveillance"]["surveillance:type"="camera"](-55.2,-73.6,-21.7,-53.5);
-  node["enforcement"="maxspeed"](-55.2,-73.6,-21.7,-53.5);
-);
-out body;
-"""
-
-params = urllib.parse.urlencode({'data': query})
-url = f"https://overpass-api.de?{params}"
-
-req = urllib.request.Request(
-    url,
-    headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) CopilotoRadares/1.0'}
-)
-
-try:
-    with urllib.request.urlopen(req, timeout=50) as response:
-        raw = response.read().decode('utf-8')
-        result = json.loads(raw)
-        elementos = result.get('elements', [])
-        print(f"Elementos recibidos de OSM: {len(elementos)}")
-        for el in elementos:
-            if el['id'] not in ids_vistos:
-                ids_vistos.add(el['id'])
-                tags = el.get('tags', {})
-                maxspeed = tags.get('maxspeed', '60')
-                nombre = tags.get('name') or tags.get('ref') or tags.get('description') or "Control de velocidad"
-                radares.append({
-                    "id": el['id'],
-                    "lat": el['lat'],
-                    "lon": el['lon'],
-                    "max": str(maxspeed),
-                    "nombre": nombre
-                })
-except Exception as e:
-    print("Error en descarga:", e)
+descargado = False
+for url in fuentes:
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+        with urllib.request.urlopen(req, timeout=20) as response:
+            datos = json.loads(response.read().decode('utf-8'))
+            items = datos.get('features', datos) if isinstance(datos, dict) else datos
+            for i, item in enumerate(items):
+                if isinstance(item, dict):
+                    # Soporta formato GeoJSON o JSON plano
+                    if 'geometry' in item and 'coordinates' in item['geometry']:
+                        lon, lat = item['geometry']['coordinates'][:2]
+                        props = item.get('properties', {})
+                        max_vel = props.get('maxspeed') or props.get('velocidad') or "60"
+                        nombre = props.get('name') or props.get('localidad') or "Radar Fijo"
+                    else:
+                        lat = item.get('lat') or item.get('latitud')
+                        lon = item.get('lon') or item.get('longitud')
+                        max_vel = item.get('max') or item.get('velocidad') or "60"
+                        nombre = item.get('nombre') or item.get('localidad') or "Radar Fijo"
+                    
+                    if lat and lon:
+                        radares.append({
+                            "id": 2000 + i,
+                            "lat": float(lat),
+                            "lon": float(lon),
+                            "max": str(max_vel),
+                            "nombre": str(nombre)
+                        })
+            print(f"Descarga exitosa desde: {url}")
+            descargado = True
+            break
+    except Exception as e:
+        print(f"Fuente no disponible ({url}): {e}")
 
 with open("radares.json", "w", encoding="utf-8") as f:
     json.dump(radares, f, ensure_ascii=False, indent=2)
