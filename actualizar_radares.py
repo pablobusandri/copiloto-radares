@@ -1,5 +1,4 @@
 import json
-import urllib.request
 
 # Base fija garantizada para Ruta 8
 radares = [
@@ -14,46 +13,26 @@ radares = [
     {"id": 1009, "lat": -34.5441, "lon": -58.4522, "max": "80", "nombre": "Avenida Lugones - Zona River"}
 ]
 
-# Fuentes directas sin bloqueo de IP (Portal Datos Abiertos Argentina / ANSV)
-fuentes = [
-    "https://transporte.gob.ar",
-    "https://githubusercontent.com"
-]
-
-descargado = False
-for url in fuentes:
-    try:
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-        with urllib.request.urlopen(req, timeout=20) as response:
-            datos = json.loads(response.read().decode('utf-8'))
-            items = datos.get('features', datos) if isinstance(datos, dict) else datos
-            for i, item in enumerate(items):
-                if isinstance(item, dict):
-                    # Soporta formato GeoJSON o JSON plano
-                    if 'geometry' in item and 'coordinates' in item['geometry']:
-                        lon, lat = item['geometry']['coordinates'][:2]
-                        props = item.get('properties', {})
-                        max_vel = props.get('maxspeed') or props.get('velocidad') or "60"
-                        nombre = props.get('name') or props.get('localidad') or "Radar Fijo"
-                    else:
-                        lat = item.get('lat') or item.get('latitud')
-                        lon = item.get('lon') or item.get('longitud')
-                        max_vel = item.get('max') or item.get('velocidad') or "60"
-                        nombre = item.get('nombre') or item.get('localidad') or "Radar Fijo"
-                    
-                    if lat and lon:
-                        radares.append({
-                            "id": 2000 + i,
-                            "lat": float(lat),
-                            "lon": float(lon),
-                            "max": str(max_vel),
-                            "nombre": str(nombre)
-                        })
-            print(f"Descarga exitosa desde: {url}")
-            descargado = True
-            break
-    except Exception as e:
-        print(f"Fuente no disponible ({url}): {e}")
+try:
+    with open("export.geojson", "r", encoding="utf-8") as f:
+        datos = json.load(f)
+        for i, item in enumerate(datos.get("features", [])):
+            coords = item.get("geometry", {}).get("coordinates", [])
+            props = item.get("properties", {})
+            if len(coords) >= 2:
+                lon, lat = coords[0], coords[1]
+                max_vel = props.get("maxspeed", "60")
+                nombre = props.get("name") or props.get("ref") or "Control de velocidad"
+                radares.append({
+                    "id": 2000 + i,
+                    "lat": float(lat),
+                    "lon": float(lon),
+                    "max": str(max_vel),
+                    "nombre": str(nombre)
+                })
+    print("Archivo export.geojson procesado con éxito")
+except Exception as e:
+    print("Error leyendo export.geojson:", e)
 
 with open("radares.json", "w", encoding="utf-8") as f:
     json.dump(radares, f, ensure_ascii=False, indent=2)
