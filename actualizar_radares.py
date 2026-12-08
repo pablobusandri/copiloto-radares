@@ -17,23 +17,18 @@ radares = [
     {"id": 1009, "lat": -34.5441, "lon": -58.4522, "max": "80", "nombre": "Avenida Lugones - Zona River"}
 ]
 
-# Consulta ultraliviana en formato CSV (no se bloquea por tamaño)
-url = "https://overpass-api.de"
-query = """
-[out:csv(::id,::lat,::lon,"maxspeed","name";false;",")][timeout:25];
-node["highway"="speed_camera"](-42.0,-68.0,-22.0,-54.0);
-out;
-"""
+query = '[out:csv(::id,::lat,::lon,"maxspeed","name";false;",")][timeout:30];node["highway"="speed_camera"](-55.2,-73.6,-21.7,-53.5);out;'
 
-data = urllib.parse.urlencode({'data': query}).encode('utf-8')
+# Enviamos la consulta por URL (método GET) para evitar el Error 405
+url = "https://overpass-api.de" + urllib.parse.quote(query)
+
 req = urllib.request.Request(
     url,
-    data=data,
-    headers={'User-Agent': 'RadarAppPersonal/1.0'}
+    headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) CopilotoRadares/1.0'}
 )
 
 try:
-    with urllib.request.urlopen(req, timeout=30) as response:
+    with urllib.request.urlopen(req, timeout=35) as response:
         texto_csv = response.read().decode('utf-8')
         lector = csv.reader(io.StringIO(texto_csv), delimiter=',')
         for fila in lector:
@@ -61,4 +56,3 @@ with open("radares.json", "w", encoding="utf-8") as f:
     json.dump(radares, f, ensure_ascii=False, indent=2)
 
 print(f"Total final: {len(radares)}")
-
