@@ -1,0 +1,15 @@
+{
+  "name": "Copiloto Radares AR",
+  "short_name": "Radares AR",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#111111",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "./icono.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
