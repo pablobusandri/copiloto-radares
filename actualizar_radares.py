@@ -1,16 +1,8 @@
 import json
 import urllib.request
 import urllib.parse
-
-# Servidor espejo estable sin bloqueo a GitHub Actions
-url = "https://private.coffee"
-
-# Consulta radares fijos en toda Argentina
-query = """
-[out:json][timeout:30];
-node["highway"="speed_camera"](-55.20,-73.60,-21.70,-53.50);
-out body;
-"""
+import csv
+import io
 
 # Base fija garantizada para Ruta 8
 radares = [
@@ -25,36 +17,48 @@ radares = [
     {"id": 1009, "lat": -34.5441, "lon": -58.4522, "max": "80", "nombre": "Avenida Lugones - Zona River"}
 ]
 
-ids_vistos = set(r["id"] for r in radares)
+# Consulta ultraliviana en formato CSV (no se bloquea por tamaño)
+url = "https://overpass-api.de"
+query = """
+[out:csv(::id,::lat,::lon,"maxspeed","name";false;",")][timeout:25];
+node["highway"="speed_camera"](-42.0,-68.0,-22.0,-54.0);
+out;
+"""
 
 data = urllib.parse.urlencode({'data': query}).encode('utf-8')
 req = urllib.request.Request(
-    url, 
-    data=data, 
-    headers={'User-Agent': 'Mozilla/5.0 (compatible; CopilotoRadaresAR/1.0)'}
+    url,
+    data=data,
+    headers={'User-Agent': 'RadarAppPersonal/1.0'}
 )
 
 try:
-    with urllib.request.urlopen(req, timeout=35) as response:
-        result = json.loads(response.read().decode('utf-8'))
-        for el in result.get('elements', []):
-            if el['id'] not in ids_vistos:
-                ids_vistos.add(el['id'])
-                tags = el.get('tags', {})
-                maxspeed = tags.get('maxspeed', '60')
-                nombre = tags.get('name') or tags.get('ref') or "Control de velocidad"
-                radares.append({
-                    "id": el['id'],
-                    "lat": el['lat'],
-                    "lon": el['lon'],
-                    "max": str(maxspeed),
-                    "nombre": nombre
-                })
-    print("Descarga exitosa desde Overpass")
+    with urllib.request.urlopen(req, timeout=30) as response:
+        texto_csv = response.read().decode('utf-8')
+        lector = csv.reader(io.StringIO(texto_csv), delimiter=',')
+        for fila in lector:
+            if len(fila) >= 3:
+                try:
+                    rid = int(fila[0])
+                    lat = float(fila[1])
+                    lon = float(fila[2])
+                    max_vel = fila[3] if len(fila) > 3 and fila[3] else "60"
+                    nombre = fila[4] if len(fila) > 4 and fila[4] else "Control de velocidad"
+                    radares.append({
+                        "id": rid,
+                        "lat": lat,
+                        "lon": lon,
+                        "max": str(max_vel),
+                        "nombre": nombre
+                    })
+                except ValueError:
+                    continue
+    print("CSV descargado correctamente")
 except Exception as e:
-    print("Aviso de red:", e)
+    print("Error en descarga:", e)
 
 with open("radares.json", "w", encoding="utf-8") as f:
     json.dump(radares, f, ensure_ascii=False, indent=2)
 
-print(f"Total guardado en radares.json: {len(radares)} radares")
+print(f"Total final: {len(radares)}")
+
