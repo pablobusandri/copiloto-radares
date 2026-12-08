@@ -1,8 +1,6 @@
 import json
 import urllib.request
 import urllib.parse
-import csv
-import io
 
 # Base fija garantizada para Ruta 8
 radares = [
@@ -17,7 +15,19 @@ radares = [
     {"id": 1009, "lat": -34.5441, "lon": -58.4522, "max": "80", "nombre": "Avenida Lugones - Zona River"}
 ]
 
-query = '[out:csv(::id,::lat,::lon,"maxspeed","name";false;",")][timeout:30];node["highway"="speed_camera"](-55.2,-73.6,-21.7,-53.5);out;'
+ids_vistos = set(r["id"] for r in radares)
+
+# Busca todas las variantes de radares y controles de velocidad en Argentina
+query = """
+[out:json][timeout:45];
+(
+  node["highway"="speed_camera"](-55.2,-73.6,-21.7,-53.5);
+  node["man_made"="surveillance"]["surveillance:type"="camera"](-55.2,-73.6,-21.7,-53.5);
+  node["enforcement"="maxspeed"](-55.2,-73.6,-21.7,-53.5);
+);
+out body;
+"""
+
 params = urllib.parse.urlencode({'data': query})
 url = f"https://overpass-api.de?{params}"
 
@@ -27,31 +37,28 @@ req = urllib.request.Request(
 )
 
 try:
-    with urllib.request.urlopen(req, timeout=35) as response:
-        texto_csv = response.read().decode('utf-8')
-        lector = csv.reader(io.StringIO(texto_csv), delimiter=',')
-        for fila in lector:
-            if len(fila) >= 3:
-                try:
-                    rid = int(fila[0])
-                    lat = float(fila[1])
-                    lon = float(fila[2])
-                    max_vel = fila[3] if len(fila) > 3 and fila[3] else "60"
-                    nombre = fila[4] if len(fila) > 4 and fila[4] else "Control de velocidad"
-                    radares.append({
-                        "id": rid,
-                        "lat": lat,
-                        "lon": lon,
-                        "max": str(max_vel),
-                        "nombre": nombre
-                    })
-                except ValueError:
-                    continue
-    print("CSV descargado correctamente")
+    with urllib.request.urlopen(req, timeout=50) as response:
+        raw = response.read().decode('utf-8')
+        result = json.loads(raw)
+        elementos = result.get('elements', [])
+        print(f"Elementos recibidos de OSM: {len(elementos)}")
+        for el in elementos:
+            if el['id'] not in ids_vistos:
+                ids_vistos.add(el['id'])
+                tags = el.get('tags', {})
+                maxspeed = tags.get('maxspeed', '60')
+                nombre = tags.get('name') or tags.get('ref') or tags.get('description') or "Control de velocidad"
+                radares.append({
+                    "id": el['id'],
+                    "lat": el['lat'],
+                    "lon": el['lon'],
+                    "max": str(maxspeed),
+                    "nombre": nombre
+                })
 except Exception as e:
     print("Error en descarga:", e)
 
 with open("radares.json", "w", encoding="utf-8") as f:
     json.dump(radares, f, ensure_ascii=False, indent=2)
 
-print(f"Total final: {len(radares)}")
+print(f"Total final guardado: {len(radares)}")
