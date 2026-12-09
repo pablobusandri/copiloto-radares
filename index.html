@@ -10,18 +10,10 @@
     h2 { color: #60a5fa; margin-bottom: 5px; }
     .velocidad { font-size: 5rem; font-weight: bold; margin: 10px 0; color: #4ade80; }
     .info { font-size: 1.05rem; color: #cbd5e1; margin-bottom: 14px; background: #1e293b; padding: 12px; border-radius: 10px; }
-    button { background: #2563eb; color: white; border: none; padding: 18px; font-size: 1.2rem; border-radius: 14px; width: 100%; font-weight: bold; cursor: pointer; margin-bottom: 10px; }
+    button { background: #2563eb; color: white; border: none; padding: 18px; font-size: 1.25rem; border-radius: 14px; width: 100%; font-weight: bold; cursor: pointer; margin-bottom: 10px; }
     button.activo { background: #dc2626; }
     button.secundario { background: #334155; font-size: 1rem; padding: 14px; }
     .alerta { background: #991b1b; border: 2px solid #f87171; padding: 16px; border-radius: 12px; margin-top: 14px; display: none; font-size: 1.25rem; font-weight: bold; }
-    
-    /* Capa de ahorro extremo de batería OLED */
-    #cortinaNegra {
-      display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-      background: #000000; color: #333333; z-index: 9999;
-      flex-direction: column; justify-content: center; align-items: center;
-      user-select: none;
-    }
   </style>
 </head>
 <body>
@@ -31,24 +23,15 @@
   <div class="info" id="proximo">Tocá INICIAR VIAJE antes de salir</div>
   
   <button id="btnIniciar" onclick="toggleViaje()">INICIAR VIAJE</button>
-  <button class="secundario" onclick="activarPantallaNegra()">🌙 MODO PANTALLA NEGRA (AHORRO)</button>
   <button class="secundario" onclick="dispararAlarma('Prueba de radar', '60')">🔊 PROBAR ALARMA Y VOZ</button>
   <div class="alerta" id="cajaAlerta"></div>
-
-  <!-- Cortina negra para ahorrar batería sin suspender el GPS -->
-  <div id="cortinaNegra" onclick="desactivarPantallaNegra()">
-    <p style="font-size: 1.1rem;">GPS y Alertas Activas</p>
-    <p style="font-size: 0.9rem;">Tocá la pantalla para volver</p>
-  </div>
 
   <script>
     let radares = [];
     let alertados = new Set();
     let watchId = null;
     let audioCtx = null;
-    let wakeLock = null;
 
-    // Rango de aviso ajustado a 1.100 metros
     const DISTANCIA_AVISO_METROS = 1100;
     const DISTANCIA_RESET_METROS = 1800;
 
@@ -71,14 +54,6 @@
       }
     }
     cargarRadares();
-
-    function activarPantallaNegra() {
-      document.getElementById('cortinaNegra').style.display = 'flex';
-    }
-
-    function desactivarPantallaNegra() {
-      document.getElementById('cortinaNegra').style.display = 'none';
-    }
 
     function distanciaMetros(lat1, lon1, lat2, lon2) {
       const R = 6371e3;
@@ -121,7 +96,7 @@
       }, 750);
     }
 
-    async function mantenerActivo() {
+    function mantenerActivo() {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
@@ -137,10 +112,6 @@
         });
         navigator.mediaSession.playbackState = 'playing';
       }
-
-      if ('wakeLock' in navigator) {
-        try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
-      }
     }
 
     function toggleViaje() {
@@ -148,7 +119,6 @@
       if (watchId) {
         navigator.geolocation.clearWatch(watchId);
         watchId = null;
-        if (wakeLock) { wakeLock.release(); wakeLock = null; }
         btn.innerText = "INICIAR VIAJE";
         btn.classList.remove('activo');
         document.getElementById('cajaAlerta').style.display = 'none';
