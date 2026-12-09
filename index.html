@@ -31,9 +31,12 @@
     let alertados = new Set();
     let watchId = null;
     let audioCtx = null;
+    let timerInactividad = null;
+    let ultimaPosActiva = null;
 
     const DISTANCIA_AVISO_METROS = 1100;
     const DISTANCIA_RESET_METROS = 1800;
+    const TIEMPO_INACTIVIDAD_MS = 20 * 60 * 1000; // 20 minutos
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js');
@@ -114,27 +117,71 @@
       }
     }
 
-    function toggleViaje() {
-      const btn = document.getElementById('btnIniciar');
+    function reiniciarRelojInactividad() {
+      if (timerInactividad) clearTimeout(timerInactividad);
+      timerInactividad = setTimeout(() => {
+        if (watchId) {
+          detenerViaje("Viaje finalizado automáticamente por 20 minutos sin movimiento.");
+        }
+      }, TIEMPO_INACTIVIDAD_MS);
+    }
+
+    function detenerViaje(mensajeVoz) {
       if (watchId) {
         navigator.geolocation.clearWatch(watchId);
         watchId = null;
-        btn.innerText = "INICIAR VIAJE";
-        btn.classList.remove('activo');
-        document.getElementById('cajaAlerta').style.display = 'none';
+      }
+      if (timerInactividad) {
+        clearTimeout(timerInactividad);
+        timerInactividad = null;
+      }
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = 'none';
+      }
+      ultimaPosActiva = null;
+      const btn = document.getElementById('btnIniciar');
+      btn.innerText = "INICIAR VIAJE";
+      btn.classList.remove('activo');
+      document.getElementById('cajaAlerta').style.display = 'none';
+      document.getElementById('proximo').innerText = mensajeVoz || "Viaje detenido";
+      
+      if (mensajeVoz) {
+        window.speechSynthesis.cancel();
+        const msg = new SpeechSynthesisUtterance(mensajeVoz);
+        msg.lang = 'es-AR';
+        window.speechSynthesis.speak(msg);
+      }
+    }
+
+    function toggleViaje() {
+      if (watchId) {
+        detenerViaje(null);
         return;
       }
 
       mantenerActivo();
       dispararAlarma("Copiloto activado", "iniciando");
+      const btn = document.getElementById('btnIniciar');
       btn.innerText = "DETENER VIAJE";
       btn.classList.add('activo');
+      reiniciarRelojInactividad();
 
       watchId = navigator.geolocation.watchPosition((pos) => {
         const lat = pos.coords.latitude;
         const lon = pos.coords.longitude;
         const velKmh = pos.coords.speed ? Math.round(pos.coords.speed * 3.6) : 0;
         document.getElementById('vel').innerHTML = `${velKmh} <span style="font-size:1.5rem">km/h</span>`;
+
+        if (!ultimaPosActiva) {
+          ultimaPosActiva = { lat, lon };
+          reiniciarRelojInactividad();
+        } else {
+          const desplazamiento = distanciaMetros(ultimaPosActiva.lat, ultimaPosActiva.lon, lat, lon);
+          if (desplazamiento > 50) {
+            ultimaPosActiva = { lat, lon };
+            reiniciarRelojInactividad();
+          }
+        }
 
         let menorDist = Infinity;
         let radarCercano = null;
