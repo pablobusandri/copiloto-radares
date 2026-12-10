@@ -1,13 +1,14 @@
 {
   "name": "Copiloto Radares AR",
   "short_name": "Radares AR",
-  "start_url": "./index.html",
+  "start_url": "/copiloto-radares/index.html",
+  "scope": "/copiloto-radares/",
   "display": "standalone",
   "background_color": "#111111",
   "theme_color": "#2563eb",
   "icons": [
     {
-      "src": "./icono.png",
+      "src": "https://flaticon.com",
       "sizes": "512x512",
       "type": "image/png"
     }
