@@ -6,24 +6,28 @@
   <title>Copiloto Radares AR</title>
   <link rel="manifest" href="./manifest.json">
   <style>
-    body { font-family: system-ui, sans-serif; background: #111; color: #fff; text-align: center; padding: 18px; margin: 0; }
-    h2 { color: #60a5fa; margin-bottom: 5px; }
-    .velocidad { font-size: 5rem; font-weight: bold; margin: 10px 0; color: #4ade80; }
-    .info { font-size: 1.05rem; color: #cbd5e1; margin-bottom: 14px; background: #1e293b; padding: 12px; border-radius: 10px; }
-    button { background: #2563eb; color: white; border: none; padding: 18px; font-size: 1.25rem; border-radius: 14px; width: 100%; font-weight: bold; cursor: pointer; margin-bottom: 10px; }
+    body { font-family: system-ui, sans-serif; background: #111; color: #fff; text-align: center; padding: 16px; margin: 0; }
+    h2 { color: #60a5fa; margin: 5px 0 10px 0; }
+    .velocidad { font-size: 4.5rem; font-weight: bold; margin: 5px 0; color: #4ade80; }
+    .info { font-size: 1rem; color: #cbd5e1; margin-bottom: 12px; background: #1e293b; padding: 12px; border-radius: 10px; }
+    .debug { font-size: 0.85rem; color: #94a3b8; margin-bottom: 12px; font-family: monospace; }
+    button { background: #2563eb; color: white; border: none; padding: 16px; font-size: 1.15rem; border-radius: 12px; width: 100%; font-weight: bold; cursor: pointer; margin-bottom: 10px; }
     button.activo { background: #dc2626; }
-    button.secundario { background: #334155; font-size: 1rem; padding: 14px; }
-    .alerta { background: #991b1b; border: 2px solid #f87171; padding: 16px; border-radius: 12px; margin-top: 14px; display: none; font-size: 1.25rem; font-weight: bold; }
+    button.marcar { background: #d97706; }
+    button.secundario { background: #334155; font-size: 0.95rem; padding: 12px; }
+    .alerta { background: #991b1b; border: 2px solid #f87171; padding: 15px; border-radius: 12px; margin-top: 10px; display: none; font-size: 1.2rem; font-weight: bold; }
   </style>
 </head>
 <body>
   <h2>Copiloto Radares AR</h2>
-  <div class="info" id="estadoBase">Sincronizando base de datos...</div>
+  <div class="info" id="estadoBase">Cargando base...</div>
   <div class="velocidad" id="vel">0 <span style="font-size:1.5rem">km/h</span></div>
-  <div class="info" id="proximo">Tocá INICIAR VIAJE antes de salir</div>
+  <div class="info" id="proximo">Tocá INICIAR VIAJE para activar GPS</div>
+  <div class="debug" id="gpsDebug">GPS: esperando...</div>
   
   <button id="btnIniciar" onclick="toggleViaje()">INICIAR VIAJE</button>
-  <button class="secundario" onclick="dispararAlarma('Prueba de radar', '60')">🔊 PROBAR ALARMA Y VOZ</button>
+  <button class="marcar" onclick="guardarRadarAqui()">📍 GUARDAR RADAR EN MI POSICIÓN</button>
+  <button class="secundario" onclick="simularRadarCerca()">🧪 SIMULAR RADAR A 400M (TEST GPS)</button>
   <div class="alerta" id="cajaAlerta"></div>
 
   <script>
@@ -31,32 +35,61 @@
     let alertados = new Set();
     let watchId = null;
     let audioCtx = null;
-    let timerInactividad = null;
-    let ultimaPosActiva = null;
+    let ultimaLat = null;
+    let ultimaLon = null;
 
     const DISTANCIA_AVISO_METROS = 1100;
     const DISTANCIA_RESET_METROS = 1800;
-    const TIEMPO_INACTIVIDAD_MS = 20 * 60 * 1000; // 20 minutos
-
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js');
-    }
 
     async function cargarRadares() {
+      // Cargar radares guardados manualmente por vos en el teléfono
+      const propios = JSON.parse(localStorage.getItem('mis_radares_propios') || '[]');
+      
       try {
         const res = await fetch('./radares.json?t=' + Date.now());
-        radares = await res.json();
-        localStorage.setItem('radares_backup', JSON.stringify(radares));
-        document.getElementById('estadoBase').innerText = `Base actualizada: ${radares.length} radares listos offline`;
+        const remotos = await res.json();
+        localStorage.setItem('radares_backup', JSON.stringify(remotos));
+        radares = [...propios, ...remotos];
+        document.getElementById('estadoBase').innerText = `Listo: ${radares.length} radares (${propios.length} tuyos)`;
       } catch (e) {
-        const backup = localStorage.getItem('radares_backup');
-        if (backup) {
-          radares = JSON.parse(backup);
-          document.getElementById('estadoBase').innerText = `Modo Sin Señal: ${radares.length} radares en memoria`;
-        }
+        const backup = JSON.parse(localStorage.getItem('radares_backup') || '[]');
+        radares = [...propios, ...backup];
+        document.getElementById('estadoBase').innerText = `Offline: ${radares.length} radares (${propios.length} tuyos)`;
       }
     }
     cargarRadares();
+
+    function guardarRadarAqui() {
+      if (!ultimaLat || !ultimaLon) {
+        alert("Primero tocá INICIAR VIAJE y esperá 5 segundos a que aparezcan tus coordenadas GPS en pantalla.");
+        return;
+      }
+      const nombre = prompt("Nombre del radar (ej: Ruta 8 Long):", "Radar Ruta 8");
+      if (!nombre) return;
+      const max = prompt("Velocidad máxima (ej: 60):", "60") || "60";
+
+      const nuevo = { id: Date.now(), lat: ultimaLat, lon: ultimaLon, max: max, nombre: nombre };
+      const propios = JSON.parse(localStorage.getItem('mis_radares_propios') || '[]');
+      propios.push(nuevo);
+      localStorage.setItem('mis_radares_propios', JSON.stringify(propios));
+      
+      radares.push(nuevo);
+      alertados.add(nuevo.id); // No suena en el instante que lo creás, sonará la próxima vez que pases
+      document.getElementById('estadoBase').innerText = `Guardado: ${radares.length} radares (${propios.length} tuyos)`;
+      dispararAlarma(`Radar ${nombre} guardado`, max);
+    }
+
+    function simularRadarCerca() {
+      if (!ultimaLat || !ultimaLon) {
+        alert("Tocá primero INICIAR VIAJE y esperá que el GPS marque tu ubicación.");
+        return;
+      }
+      // Crea un radar ficticio a ~400 metros de donde estás parado ahora
+      const fake = { id: 999999, lat: ultimaLat + 0.0035, lon: ultimaLon, max: "60", nombre: "Simulacro Prueba" };
+      radares.push(fake);
+      alertados.delete(999999);
+      document.getElementById('proximo').innerText = "Radar simulado creado a 400m. Esperando lectura GPS...";
+    }
 
     function distanciaMetros(lat1, lon1, lat2, lon2) {
       const R = 6371e3;
@@ -72,13 +105,12 @@
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === 'suspended') audioCtx.resume();
 
-      const tiempos = [0, 0.25, 0.50];
-      tiempos.forEach(t => {
+      [0, 0.25, 0.50].forEach(t => {
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.type = 'square';
         osc.frequency.setValueAtTime(880, audioCtx.currentTime + t);
-        gain.gain.setValueAtTime(0.45, audioCtx.currentTime + t);
+        gain.gain.setValueAtTime(0.5, audioCtx.currentTime + t);
         gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + t + 0.18);
         osc.connect(gain);
         gain.connect(audioCtx.destination);
@@ -91,7 +123,7 @@
       sonarPitidos();
       setTimeout(() => {
         window.speechSynthesis.cancel();
-        const msg = new SpeechSynthesisUtterance(`Atención, radar en ${nombre}. Máxima ${max}.`);
+        const msg = new SpeechSynthesisUtterance(`Atención, ${nombre}. Máxima ${max}.`);
         msg.lang = 'es-AR';
         msg.rate = 1.05;
         msg.volume = 1.0;
@@ -99,95 +131,35 @@
       }, 750);
     }
 
-    function mantenerActivo() {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      gain.gain.value = 0.001;
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-
-      if ('mediaSession' in navigator) {
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: 'Copiloto Radares Activo',
-          artist: 'Monitoreando ruta por GPS'
-        });
-        navigator.mediaSession.playbackState = 'playing';
-      }
-    }
-
-    function reiniciarRelojInactividad() {
-      if (timerInactividad) clearTimeout(timerInactividad);
-      timerInactividad = setTimeout(() => {
-        if (watchId) {
-          detenerViaje("Viaje finalizado automáticamente por 20 minutos sin movimiento.");
-        }
-      }, TIEMPO_INACTIVIDAD_MS);
-    }
-
-    function detenerViaje(mensajeVoz) {
+    function toggleViaje() {
+      const btn = document.getElementById('btnIniciar');
       if (watchId) {
         navigator.geolocation.clearWatch(watchId);
         watchId = null;
-      }
-      if (timerInactividad) {
-        clearTimeout(timerInactividad);
-        timerInactividad = null;
-      }
-      if ('mediaSession' in navigator) {
-        navigator.mediaSession.playbackState = 'none';
-      }
-      ultimaPosActiva = null;
-      const btn = document.getElementById('btnIniciar');
-      btn.innerText = "INICIAR VIAJE";
-      btn.classList.remove('activo');
-      document.getElementById('cajaAlerta').style.display = 'none';
-      document.getElementById('proximo').innerText = mensajeVoz || "Viaje detenido";
-      
-      if (mensajeVoz) {
-        window.speechSynthesis.cancel();
-        const msg = new SpeechSynthesisUtterance(mensajeVoz);
-        msg.lang = 'es-AR';
-        window.speechSynthesis.speak(msg);
-      }
-    }
-
-    function toggleViaje() {
-      if (watchId) {
-        detenerViaje(null);
+        btn.innerText = "INICIAR VIAJE";
+        btn.classList.remove('activo');
+        document.getElementById('cajaAlerta').style.display = 'none';
         return;
       }
 
-      mantenerActivo();
-      dispararAlarma("Copiloto activado", "iniciando");
-      const btn = document.getElementById('btnIniciar');
+      sonarPitidos();
       btn.innerText = "DETENER VIAJE";
       btn.classList.add('activo');
-      reiniciarRelojInactividad();
 
       watchId = navigator.geolocation.watchPosition((pos) => {
-        const lat = pos.coords.latitude;
-        const lon = pos.coords.longitude;
+        ultimaLat = pos.coords.latitude;
+        ultimaLon = pos.coords.longitude;
+        const acc = Math.round(pos.coords.accuracy);
         const velKmh = pos.coords.speed ? Math.round(pos.coords.speed * 3.6) : 0;
+        
         document.getElementById('vel').innerHTML = `${velKmh} <span style="font-size:1.5rem">km/h</span>`;
-
-        if (!ultimaPosActiva) {
-          ultimaPosActiva = { lat, lon };
-          reiniciarRelojInactividad();
-        } else {
-          const desplazamiento = distanciaMetros(ultimaPosActiva.lat, ultimaPosActiva.lon, lat, lon);
-          if (desplazamiento > 50) {
-            ultimaPosActiva = { lat, lon };
-            reiniciarRelojInactividad();
-          }
-        }
+        document.getElementById('gpsDebug').innerText = `GPS OK: ${ultimaLat.toFixed(5)}, ${ultimaLon.toFixed(5)} (±${acc}m)`;
 
         let menorDist = Infinity;
         let radarCercano = null;
 
         radares.forEach(r => {
-          const d = distanciaMetros(lat, lon, r.lat, r.lon);
+          const d = distanciaMetros(ultimaLat, ultimaLon, r.lat, r.lon);
           if (d < menorDist) {
             menorDist = d;
             radarCercano = r;
@@ -197,7 +169,7 @@
             dispararAlarma(r.nombre, r.max);
             const caja = document.getElementById('cajaAlerta');
             caja.style.display = 'block';
-            caja.innerText = `⚠️ RADAR: ${r.nombre} (Máx ${r.max} km/h)`;
+            caja.innerText = `⚠️ RADAR: ${r.nombre} (Máx ${r.max})`;
           }
           if (d > DISTANCIA_RESET_METROS && alertados.has(r.id)) {
             alertados.delete(r.id);
@@ -209,8 +181,8 @@
             `Próximo: ${radarCercano.nombre} a ${(menorDist/1000).toFixed(2)} km (Máx ${radarCercano.max})`;
         }
       }, (err) => {
-        document.getElementById('proximo').innerText = "Error GPS: " + err.message;
-      }, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
+        document.getElementById('gpsDebug').innerText = `ERROR GPS (${err.code}): ${err.message}`;
+      }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
     }
   </script>
 </body>
