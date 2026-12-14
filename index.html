@@ -24,9 +24,8 @@
   <h2>Copiloto Radares AR</h2>
   <div class="info" id="estadoBase">Sincronizando base...</div>
 
-  <!-- Planificador de Ruta -->
   <div class="ruta-box">
-    <input type="text" id="inputOrigen" placeholder="Origen (dejar vacío para usar tu GPS actual)">
+    <input type="text" id="inputOrigen" placeholder="Origen (vacío = tu GPS actual)">
     <input type="text" id="inputDestino" placeholder="Destino (ej: Estadio River Plate, CABA)">
     <button class="calcular" onclick="calcularRuta()">🗺️ CALCULAR RUTA Y RADARES</button>
     <div id="resumenRuta" style="margin-top: 10px; font-weight: bold; color: #0f766e; display: none;"></div>
@@ -65,12 +64,11 @@
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    // Convierte texto de ciudad/dirección en coordenadas usando OpenStreetMap (Nominatim)
     async function geocodificar(texto) {
-      const url = `https://openstreetmap.org{encodeURIComponent(texto + ', Argentina')}`;
-      const res = await fetch(url);
+      const baseGeo = "https://" + "nominatim.openstreetmap.org" + "/search?format=json&limit=1&q=";
+      const res = await fetch(baseGeo + encodeURIComponent(texto + ", Argentina"));
       const data = await res.json();
-      if (!data || data.length === 0) throw new Error(`No se encontró: ${texto}`);
+      if (!data || data.length === 0) throw new Error("No se encontró: " + texto);
       return { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) };
     }
 
@@ -94,7 +92,6 @@
         if (origenTxt) {
           coordOrigen = await geocodificar(origenTxt);
         } else {
-          // Usa ubicación GPS actual del teléfono
           coordOrigen = await new Promise((resolve, reject) => {
             navigator.geolocation.getCurrentPosition(
               p => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
@@ -104,9 +101,9 @@
         }
 
         const coordDestino = await geocodificar(destinoTxt);
-
-        // Traza la ruta por carreteras usando OSRM gratuito
-        const osrmUrl = `https://project-osrm.org{coordOrigen.lon},${coordOrigen.lat};${coordDestino.lon},${coordDestino.lat}?overview=full&geometries=geojson`;
+        const baseRuta = "https://" + "router.project-osrm.org" + "/route/v1/driving/";
+        const osrmUrl = `${baseRuta}${coordOrigen.lon},${coordOrigen.lat};${coordDestino.lon},${coordDestino.lat}?overview=full&geometries=geojson`;
+        
         const resRuta = await fetch(osrmUrl);
         const dataRuta = await resRuta.json();
 
@@ -116,12 +113,9 @@
 
         const ruta = dataRuta.routes[0];
         const kmTotales = (ruta.distance / 1000).toFixed(0);
-        const puntosRuta = ruta.geometry.coordinates; // Array de [lon, lat]
-
-        // Muestreamos puntos cada ~300m para acelerar el cruce con los 1.700 radares
+        const puntosRuta = ruta.geometry.coordinates;
         const rutaMuestreada = puntosRuta.filter((_, idx) => idx % 3 === 0);
 
-        // Filtramos qué radares de nuestra base quedan a menos de 150m de la traza
         const radaresEnViaje = [];
         radares.forEach(r => {
           for (let i = 0; i < rutaMuestreada.length; i++) {
@@ -134,17 +128,14 @@
         });
 
         divResumen.innerText = `Distancia: ${kmTotales} km | Radares en ruta: ${radaresEnViaje.length}`;
-        
+        divLista.style.display = 'block';
         if (radaresEnViaje.length > 0) {
-          divLista.style.display = 'block';
           divLista.innerHTML = radaresEnViaje.map((r, i) => 
             `<div>${i + 1}. <b>${r.nombre}</b> (Máx ${r.max} km/h)</div>`
           ).join('');
         } else {
-          divLista.style.display = 'block';
           divLista.innerHTML = "No se detectaron radares fijos registrados en este tramo.";
         }
-
       } catch (err) {
         divResumen.innerText = "Aviso: " + err.message;
       }
@@ -169,7 +160,6 @@
         window.AndroidNativo.alertarRadar(`Atención, radar en ${nombre}. Máxima ${max} kilómetros por hora.`);
         return;
       }
-
       sonarPitidos();
       setTimeout(() => {
         window.speechSynthesis.cancel();
@@ -205,3 +195,13 @@
             dispararAlarma(r.nombre, r.max);
             const caja = document.getElementById('cajaAlerta');
             caja.style.display = 'block';
+            caja.innerText = `⚠️ RADAR: ${r.nombre} (Máx ${r.max} km/h)`;
+          }
+          if (d > DISTANCIA_RESET_METROS && alertados.has(r.id)) alertados.delete(r.id);
+        });
+
+        if (radarCercano) {
+          document.getElementById('proximo').innerText = 
+            `Próximo: ${radarCercano.nombre} a ${(menorDist / 1000).toFixed(2)} km (Máx ${radarCercano.max})`;
+        }
+      }, (err) => {
