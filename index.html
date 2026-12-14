@@ -6,202 +6,118 @@
   <title>Copiloto Radares AR</title>
   <link rel="manifest" href="./manifest.json">
   <style>
-    body { font-family: system-ui, sans-serif; background: #f8fafc; color: #0f172a; text-align: center; padding: 18px; margin: 0; }
-    h2 { color: #1d4ed8; margin: 5px 0 12px 0; }
-    .velocidad { font-size: 4.5rem; font-weight: bold; margin: 10px 0; color: #16a34a; }
-    .info { font-size: 1rem; color: #334155; margin-bottom: 12px; background: #e2e8f0; padding: 12px; border-radius: 12px; font-weight: 500; }
-    .ruta-box { background: #ffffff; border: 1px solid #cbd5e1; padding: 14px; border-radius: 12px; margin-bottom: 14px; text-align: left; }
-    input { width: 100%; padding: 12px; margin-bottom: 8px; border: 1px solid #94a3b8; border-radius: 8px; font-size: 1rem; box-sizing: border-box; }
-    button { background: #2563eb; color: white; border: none; padding: 16px; font-size: 1.15rem; border-radius: 12px; width: 100%; font-weight: bold; cursor: pointer; margin-bottom: 10px; }
-    button.activo { background: #dc2626; }
-    button.calcular { background: #0f766e; font-size: 1.05rem; padding: 14px; margin-bottom: 0; }
-    button.secundario { background: #475569; font-size: 1rem; padding: 14px; }
-    .alerta { background: #fee2e2; color: #991b1b; border: 2px solid #ef4444; padding: 15px; border-radius: 12px; margin-top: 12px; display: none; font-size: 1.2rem; font-weight: bold; }
-    .lista-radares { font-size: 0.9rem; color: #1e293b; margin-top: 10px; max-height: 140px; overflow-y: auto; background: #f1f5f9; padding: 8px; border-radius: 8px; display: none; }
+    body { font-family: system-ui, sans-serif; background: #f8fafc; color: #0f172a; text-align: center; padding: 16px; margin: 0; }
+    h2 { color: #1d4ed8; margin: 4px 0 10px 0; }
+    .vel { font-size: 4.5rem; font-weight: bold; margin: 8px 0; color: #16a34a; }
+    .info { font-size: 1rem; color: #334155; margin-bottom: 10px; background: #e2e8f0; padding: 12px; border-radius: 10px; font-weight: 500; }
+    .box { background: #fff; border: 1px solid #cbd5e1; padding: 12px; border-radius: 10px; margin-bottom: 12px; text-align: left; }
+    input { width: 100%; padding: 11px; margin-bottom: 8px; border: 1px solid #94a3b8; border-radius: 8px; font-size: 1rem; box-sizing: border-box; }
+    button { background: #2563eb; color: #fff; border: none; padding: 15px; font-size: 1.1rem; border-radius: 10px; width: 100%; font-weight: bold; cursor: pointer; margin-bottom: 10px; }
+    button.on { background: #dc2626; }
+    button.calc { background: #0f766e; margin-bottom: 0; }
+    button.sec { background: #475569; font-size: 1rem; padding: 13px; }
+    .alerta { background: #fee2e2; color: #991b1b; border: 2px solid #ef4444; padding: 14px; border-radius: 10px; margin-top: 10px; display: none; font-weight: bold; }
+    .lista { font-size: 0.9rem; color: #1e293b; margin-top: 8px; max-height: 130px; overflow-y: auto; background: #f1f5f9; padding: 8px; border-radius: 8px; display: none; }
   </style>
 </head>
 <body>
   <h2>Copiloto Radares AR</h2>
-  <div class="info" id="estadoBase">Sincronizando base...</div>
+  <div class="info" id="st">Sincronizando...</div>
 
-  <div class="ruta-box">
-    <input type="text" id="inputOrigen" placeholder="Origen (vacío = tu GPS actual)">
-    <input type="text" id="inputDestino" placeholder="Destino (ej: Estadio River Plate, CABA)">
-    <button class="calcular" onclick="calcularRuta()">🗺️ CALCULAR RUTA Y RADARES</button>
-    <div id="resumenRuta" style="margin-top: 10px; font-weight: bold; color: #0f766e; display: none;"></div>
-    <div class="lista-radares" id="listaRadaresRuta"></div>
+  <div class="box">
+    <input type="text" id="ori" placeholder="Origen (vacío = tu GPS)">
+    <input type="text" id="des" placeholder="Destino (ej: Estadio River Plate, CABA)">
+    <button class="calc" onclick="calcRuta()">🗺️ CALCULAR RUTA Y RADARES</button>
+    <div id="res" style="margin-top:8px; font-weight:bold; color:#0f766e; display:none;"></div>
+    <div class="lista" id="lst"></div>
   </div>
 
-  <div class="velocidad" id="vel">0 <span style="font-size:1.5rem">km/h</span></div>
-  <div class="info" id="proximo">Tocá INICIAR VIAJE antes de salir</div>
+  <div class="vel" id="v">0 <span style="font-size:1.5rem">km/h</span></div>
+  <div class="info" id="px">Tocá INICIAR VIAJE antes de salir</div>
   
-  <button id="btnIniciar" onclick="toggleViaje()">INICIAR VIAJE</button>
-  <button class="secundario" onclick="dispararAlarma('Prueba de radar', '60')">🔊 PROBAR ALARMA Y VOZ</button>
-  <div class="alerta" id="cajaAlerta"></div>
+  <button id="btn" onclick="toggle()">INICIAR VIAJE</button>
+  <button class="sec" onclick="alarma('Prueba de radar', '60')">🔊 PROBAR ALARMA Y VOZ</button>
+  <div class="alerta" id="al"></div>
 
   <script>
-    let radares = [], alertados = new Set(), watchId = null, audioCtx = null;
-    const DISTANCIA_AVISO_METROS = 1100;
-    const DISTANCIA_RESET_METROS = 1800;
+    let db = [], ok = new Set(), wid = null, ctx = null;
 
-    async function cargarRadares() {
-      try {
-        const res = await fetch('./radares.json?t=' + Date.now());
-        radares = await res.json();
-        localStorage.setItem('radares_backup', JSON.stringify(radares));
-        document.getElementById('estadoBase').innerText = `Base: ${radares.length} radares listos offline`;
-      } catch (e) {
-        radares = JSON.parse(localStorage.getItem('radares_backup') || '[]');
-        document.getElementById('estadoBase').innerText = `Sin señal: ${radares.length} radares en memoria`;
-      }
-    }
-    cargarRadares();
+    fetch('./radares.json?t=' + Date.now()).then(r => r.json()).then(d => {
+      db = d; localStorage.setItem('bkp', JSON.stringify(d));
+      document.getElementById('st').innerText = `Base: ${db.length} radares listos offline`;
+    }).catch(() => {
+      db = JSON.parse(localStorage.getItem('bkp') || '[]');
+      document.getElementById('st').innerText = `Offline: ${db.length} radares`;
+    });
 
-    function distanciaMetros(lat1, lon1, lat2, lon2) {
-      const R = 6371e3, p1 = lat1 * Math.PI / 180, p2 = lat2 * Math.PI / 180;
-      const dp = (lat2 - lat1) * Math.PI / 180, dl = (lon2 - lon1) * Math.PI / 180;
-      const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
-      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    function dist(a, b, c, d) {
+      const p = Math.PI / 180, x = Math.sin((c - a) * p / 2) ** 2 + Math.cos(a * p) * Math.cos(c * p) * Math.sin((d - b) * p / 2) ** 2;
+      return 12742e3 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
     }
 
-    async function geocodificar(texto) {
-      const baseGeo = "https://" + "nominatim.openstreetmap.org" + "/search?format=json&limit=1&q=";
-      const res = await fetch(baseGeo + encodeURIComponent(texto + ", Argentina"));
-      const data = await res.json();
-      if (!data || data.length === 0) throw new Error("No se encontró: " + texto);
-      return { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) };
+    async function geo(txt) {
+      const u = "https://" + "nominatim.openstreetmap.org" + "/search?format=json&limit=1&q=" + encodeURIComponent(txt + ", Argentina");
+      const d = await (await fetch(u)).json();
+      if (!d || !d.length) throw new Error("No se encontró: " + txt);
+      return { lat: +d[0].lat, lon: +d[0].lon };
     }
 
-    async function calcularRuta() {
-      const origenTxt = document.getElementById('inputOrigen').value.trim();
-      const destinoTxt = document.getElementById('inputDestino').value.trim();
-      const divResumen = document.getElementById('resumenRuta');
-      const divLista = document.getElementById('listaRadaresRuta');
-
-      if (!destinoTxt) {
-        alert("Escribí un destino (por ejemplo: Estadio River Plate o Rosario).");
-        return;
-      }
-
-      divResumen.style.display = 'block';
-      divResumen.innerText = "Calculando ruta y buscando radares...";
-      divLista.style.display = 'none';
+    async function calcRuta() {
+      const o = document.getElementById('ori').value.trim(), de = document.getElementById('des').value.trim();
+      const rDiv = document.getElementById('res'), lDiv = document.getElementById('lst');
+      if (!de) return alert("Escribí un destino.");
+      rDiv.style.display = 'block'; rDiv.innerText = "Calculando ruta..."; lDiv.style.display = 'none';
 
       try {
-        let coordOrigen;
-        if (origenTxt) {
-          coordOrigen = await geocodificar(origenTxt);
-        } else {
-          coordOrigen = await new Promise((resolve, reject) => {
-            navigator.geolocation.getCurrentPosition(
-              p => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
-              () => reject(new Error("Activá el GPS o escribí una ciudad de origen."))
-            );
-          });
-        }
+        const c1 = o ? await geo(o) : await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lon: p.coords.longitude }), () => rej(new Error("Activá GPS o escribí origen."))));
+        const c2 = await geo(de);
+        const u = "https://" + "router.project-osrm.org" + `/route/v1/driving/${c1.lon},${c1.lat};${c2.lon},${c2.lat}?overview=full&geometries=geojson`;
+        const data = await (await fetch(u)).json();
+        if (!data.routes || !data.routes.length) throw new Error("Sin ruta disponible.");
 
-        const coordDestino = await geocodificar(destinoTxt);
-        const baseRuta = "https://" + "router.project-osrm.org" + "/route/v1/driving/";
-        const osrmUrl = `${baseRuta}${coordOrigen.lon},${coordOrigen.lat};${coordDestino.lon},${coordDestino.lat}?overview=full&geometries=geojson`;
-        
-        const resRuta = await fetch(osrmUrl);
-        const dataRuta = await resRuta.json();
+        const pts = data.routes[0].geometry.coordinates.filter((_, i) => i % 3 === 0);
+        const enc = db.filter(r => pts.some(pt => dist(r.lat, r.lon, pt[1], pt[0]) <= 150));
 
-        if (!dataRuta.routes || dataRuta.routes.length === 0) {
-          throw new Error("No se pudo trazar una ruta entre esos puntos.");
-        }
-
-        const ruta = dataRuta.routes[0];
-        const kmTotales = (ruta.distance / 1000).toFixed(0);
-        const puntosRuta = ruta.geometry.coordinates;
-        const rutaMuestreada = puntosRuta.filter((_, idx) => idx % 3 === 0);
-
-        const radaresEnViaje = [];
-        radares.forEach(r => {
-          for (let i = 0; i < rutaMuestreada.length; i++) {
-            const d = distanciaMetros(r.lat, r.lon, rutaMuestreada[i][1], rutaMuestreada[i][0]);
-            if (d <= 150) {
-              radaresEnViaje.push(r);
-              break;
-            }
-          }
-        });
-
-        divResumen.innerText = `Distancia: ${kmTotales} km | Radares en ruta: ${radaresEnViaje.length}`;
-        divLista.style.display = 'block';
-        if (radaresEnViaje.length > 0) {
-          divLista.innerHTML = radaresEnViaje.map((r, i) => 
-            `<div>${i + 1}. <b>${r.nombre}</b> (Máx ${r.max} km/h)</div>`
-          ).join('');
-        } else {
-          divLista.innerHTML = "No se detectaron radares fijos registrados en este tramo.";
-        }
-      } catch (err) {
-        divResumen.innerText = "Aviso: " + err.message;
-      }
+        rDiv.innerText = `Distancia: ${(data.routes[0].distance / 1000).toFixed(0)} km | Radares: ${enc.length}`;
+        lDiv.style.display = 'block';
+        lDiv.innerHTML = enc.length ? enc.map((r, i) => `<div>${i + 1}. <b>${r.nombre}</b> (${r.max} km/h)</div>`).join('') : "Sin radares fijos registrados.";
+      } catch (e) { rDiv.innerText = "Error: " + e.message; }
     }
 
-    function sonarPitidos() {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      [0, 0.25, 0.50].forEach(t => {
-        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(880, audioCtx.currentTime + t);
-        gain.gain.setValueAtTime(0.45, audioCtx.currentTime + t);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + t + 0.18);
-        osc.connect(gain); gain.connect(audioCtx.destination);
-        osc.start(audioCtx.currentTime + t); osc.stop(audioCtx.currentTime + t + 0.18);
+    function alarma(n, m) {
+      if (window.AndroidNativo) return window.AndroidNativo.alertarRadar(`Atención, radar en ${n}. Máxima ${m} kilómetros por hora.`);
+      if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') ctx.resume();
+      [0, 0.25, 0.5].forEach(t => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'square'; o.frequency.setValueAtTime(880, ctx.currentTime + t);
+        g.gain.setValueAtTime(0.45, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + t + 0.18);
+        o.connect(g); g.connect(ctx.destination); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.18);
       });
-    }
-
-    function dispararAlarma(nombre, max) {
-      if (window.AndroidNativo) {
-        window.AndroidNativo.alertarRadar(`Atención, radar en ${nombre}. Máxima ${max} kilómetros por hora.`);
-        return;
-      }
-      sonarPitidos();
       setTimeout(() => {
         window.speechSynthesis.cancel();
-        const msg = new SpeechSynthesisUtterance(`Atención, radar en ${nombre}. Máxima ${max}.`);
-        msg.lang = 'es-AR'; msg.rate = 1.05; msg.volume = 1.0;
-        window.speechSynthesis.speak(msg);
+        const u = new SpeechSynthesisUtterance(`Atención, radar en ${n}. Máxima ${m}.`);
+        u.lang = 'es-AR'; window.speechSynthesis.speak(u);
       }, 750);
     }
 
-    function toggleViaje() {
-      const btn = document.getElementById('btnIniciar');
-      if (watchId) {
-        navigator.geolocation.clearWatch(watchId); watchId = null;
-        btn.innerText = "INICIAR VIAJE"; btn.classList.remove('activo');
-        document.getElementById('cajaAlerta').style.display = 'none';
-        return;
-      }
-
-      dispararAlarma("Copiloto activado", "iniciando");
-      btn.innerText = "DETENER VIAJE"; btn.classList.add('activo');
-
-      watchId = navigator.geolocation.watchPosition((pos) => {
-        const { latitude: lat, longitude: lon, speed } = pos.coords;
-        const velKmh = speed ? Math.round(speed * 3.6) : 0;
-        document.getElementById('vel').innerHTML = `${velKmh} <span style="font-size:1.5rem">km/h</span>`;
-
-        let menorDist = Infinity, radarCercano = null;
-        radares.forEach(r => {
-          const d = distanciaMetros(lat, lon, r.lat, r.lon);
-          if (d < menorDist) { menorDist = d; radarCercano = r; }
-          if (d <= DISTANCIA_AVISO_METROS && !alertados.has(r.id)) {
-            alertados.add(r.id);
-            dispararAlarma(r.nombre, r.max);
-            const caja = document.getElementById('cajaAlerta');
-            caja.style.display = 'block';
-            caja.innerText = `⚠️ RADAR: ${r.nombre} (Máx ${r.max} km/h)`;
-          }
-          if (d > DISTANCIA_RESET_METROS && alertados.has(r.id)) alertados.delete(r.id);
+    function toggle() {
+      const b = document.getElementById('btn');
+      if (wid) { navigator.geolocation.clearWatch(wid); wid = null; b.innerText = "INICIAR VIAJE"; b.classList.remove('on'); document.getElementById('al').style.display = 'none'; return; }
+      alarma("Copiloto activado", "iniciando"); b.innerText = "DETENER VIAJE"; b.classList.add('on');
+      wid = navigator.geolocation.watchPosition(p => {
+        const { latitude: la, longitude: lo, speed: s } = p.coords;
+        document.getElementById('v').innerHTML = `${s ? Math.round(s * 3.6) : 0} <span style="font-size:1.5rem">km/h</span>`;
+        let min = Infinity, near = null;
+        db.forEach(r => {
+          const d = dist(la, lo, r.lat, r.lon);
+          if (d < min) { min = d; near = r; }
+          if (d <= 1100 && !ok.has(r.id)) { ok.add(r.id); alarma(r.nombre, r.max); const c = document.getElementById('al'); c.style.display = 'block'; c.innerText = `⚠️ RADAR: ${r.nombre} (${r.max} km/h)`; }
+          if (d > 1800) ok.delete(r.id);
         });
-
-        if (radarCercano) {
-          document.getElementById('proximo').innerText = 
-            `Próximo: ${radarCercano.nombre} a ${(menorDist / 1000).toFixed(2)} km (Máx ${radarCercano.max})`;
-        }
-      }, (err) => {
+        if (near) document.getElementById('px').innerText = `Próximo: ${near.nombre} a ${(min / 1000).toFixed(2)} km (Máx ${near.max})`;
+      }, e => { document.getElementById('px').innerText = "Error GPS: " + e.message; }, { enableHighAccuracy: true, maximumAge: 0 });
+    }
+  </script>
+</body>
+</html>
