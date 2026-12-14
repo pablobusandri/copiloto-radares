@@ -1,4 +1,4 @@
-const CACHE_NAME = 'radar-ar-v1';
+const CACHE_NAME = 'radar-ar-v2';
 const ASSETS = ['./', './index.html', './radares.json'];
 
 self.addEventListener('install', (e) => {
