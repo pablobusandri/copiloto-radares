@@ -17,7 +17,9 @@
     button.calc { background: #0f766e; margin-bottom: 0; }
     button.sec { background: #475569; font-size: 1rem; padding: 13px; }
     .alerta { background: #fee2e2; color: #991b1b; border: 2px solid #ef4444; padding: 14px; border-radius: 10px; margin-top: 10px; display: none; font-weight: bold; }
-    .lista { font-size: 0.9rem; color: #1e293b; margin-top: 8px; max-height: 130px; overflow-y: auto; background: #f1f5f9; padding: 8px; border-radius: 8px; display: none; }
+    .lista { font-size: 0.92rem; color: #1e293b; margin-top: 8px; max-height: 180px; overflow-y: auto; background: #f1f5f9; padding: 8px; border-radius: 8px; display: none; }
+    .item-r { padding: 6px 0; border-bottom: 1px solid #cbd5e1; display: flex; justify-content: space-between; align-items: center; }
+    .link-m { background: #0284c7; color: #fff; text-decoration: none; padding: 4px 8px; border-radius: 6px; font-size: 0.8rem; font-weight: bold; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -26,7 +28,7 @@
 
   <div class="box">
     <input type="text" id="ori" placeholder="Origen (vacío = tu GPS)">
-    <input type="text" id="des" placeholder="Destino (ej: Estadio River Plate, CABA)">
+    <input type="text" id="des" placeholder="Destino (ej: Rosario)">
     <button class="calc" onclick="calcRuta()">🗺️ CALCULAR RUTA Y RADARES</button>
     <div id="res" style="margin-top:8px; font-weight:bold; color:#0f766e; display:none;"></div>
     <div class="lista" id="lst"></div>
@@ -75,12 +77,26 @@
         const data = await (await fetch(u)).json();
         if (!data.routes || !data.routes.length) throw new Error("Sin ruta disponible.");
 
-        const pts = data.routes[0].geometry.coordinates.filter((_, i) => i % 3 === 0);
-        const enc = db.filter(r => pts.some(pt => dist(r.lat, r.lon, pt[1], pt[0]) <= 150));
+        const coords = data.routes[0].geometry.coordinates;
+        let acum = 0;
+        const ptsConKm = coords.map((pt, i) => {
+          if (i > 0) acum += dist(coords[i - 1][1], coords[i - 1][0], pt[1], pt[0]);
+          return { lon: pt[0], lat: pt[1], km: acum / 1000 };
+        }).filter((_, i) => i % 2 === 0);
+
+        const enc = [];
+        db.forEach(r => {
+          const hit = ptsConKm.find(pt => dist(r.lat, r.lon, pt.lat, pt.lon) <= 150);
+          if (hit) enc.push({ ...r, kmViaje: hit.km });
+        });
+        enc.sort((a, b) => a.kmViaje - b.kmViaje);
 
         rDiv.innerText = `Distancia: ${(data.routes[0].distance / 1000).toFixed(0)} km | Radares: ${enc.length}`;
         lDiv.style.display = 'block';
-        lDiv.innerHTML = enc.length ? enc.map((r, i) => `<div>${i + 1}. <b>${r.nombre}</b> (${r.max} km/h)</div>`).join('') : "Sin radares fijos registrados.";
+        lDiv.innerHTML = enc.length ? enc.map((r, i) => {
+          const mapUrl = `https://google.com{r.lat},${r.lon}`;
+          return `<div class="item-r"><span><b>${i + 1}. Km ${r.kmViaje.toFixed(0)}</b> — ${r.nombre} (${r.max})</span><a class="link-m" href="${mapUrl}" target="_blank">📍 Mapa</a></div>`;
+        }).join('') : "Sin radares fijos registrados.";
       } catch (e) { rDiv.innerText = "Error: " + e.message; }
     }
 
