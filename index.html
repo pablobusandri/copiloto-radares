@@ -1,3 +1,10 @@
+
+    function dispararAlarma(nombre, max) {
+      // Si está corriendo dentro de la app nativa Android, usa el corte de radio FM por llamada
+      if (window.AndroidNativo) {
+        window.AndroidNativo.alertarRadar(`Atención, radar en ${nombre}. Máxima ${max} kilómetros por hora.`);
+        return;
+      }
 <!DOCTYPE html>
 <html lang="es">
 <head>
